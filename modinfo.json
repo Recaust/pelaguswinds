@@ -1,0 +1,9 @@
+{
+  "type": "code",
+  "modid": "pelaguswinds",
+  "name": "Pelagus Winds",
+  "authors": [ "Rhoun" ],
+  "description": "Randomizes wind direction over time with smooth transitions.",
+  "version": "1.2.2",
+  "dependencies": { "game": "" }
+}
