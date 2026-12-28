@@ -1,4 +1,4 @@
-﻿uniform float timeCounter;
+uniform float timeCounter;
 uniform float windWaveCounter;
 uniform float windWaveCounterHighFreq;
 uniform float waterWaveCounter;
@@ -13,7 +13,7 @@ uniform float waterWaveIntensity = 1;
 uniform int perceptionEffectId = 1;
 uniform float perceptionEffectIntensity = 1;
 
-uniform vec2 windDirection = vec2(0.0, 1.0);
+uniform vec2 windDirection = vec2(1.0, 0.0);
 
 #include noise3d.ash
 
@@ -39,7 +39,7 @@ vec4 applyLiquidWarping(bool windAffected, vec4 worldPos, float div) {
 	vec3 noisepos = vec3((worldPos.x + playerpos.x) / 3, (worldPos.z + playerpos.z) / 3, waterWaveCounter / 8 + (windAffected ? windWaveCounter / 4 : 0));
 	worldPos.y += waterWaveIntensity * gnoise(noisepos) / div;
 	
-	worldPos.y += windWaveIntensity * gnoise(noisepos * 5) / (div * 4);
+	if (windAffected) worldPos.y += windWaveIntensity * gnoise(noisepos * 3.5) / (div * 4);
 	
 	worldPos.xyz = applyPerceptionWarping(worldPos.xyz);
 	
@@ -61,7 +61,7 @@ vec4 applyVertexWarping(int renderFlags, vec4 worldPos) {
 		
 		int windData =  (renderFlags >> WindDataPosition) & 0x7;
 		
-		float x = worldPos.x + playerpos.x;
+		float x = worldPos.x + playerpos.x;    // See also code in PlayerCamera.cs how this is derived from ShaderUniforms.playerReferencePos 
 		float z = worldPos.z + playerpos.z;
 		
 		if (windMode != 6) {
@@ -74,8 +74,8 @@ vec4 applyVertexWarping(int renderFlags, vec4 worldPos) {
 			
 			float strength = windWaveIntensity * (1 + windSpeed) / 30.0;
 			float bendCounter = windWaveCounter;
-			float vbendMul = 1/5.0;
-			float wwaveHighFreq = windWaveCounterHighFreq;
+			float vbendMul = 1.3/5.0;
+			float wwaveHighFreq = windWaveCounterHighFreq * 1.2;
 			float strengthFactorY = 1;
 			float bendNoiseFactor = 1.4;
 			float bendConstant = 0.8;
@@ -142,7 +142,7 @@ vec4 applyVertexWarping(int renderFlags, vec4 worldPos) {
 			float bend = windSpeed * heightBend * windWaveIntensity;
 			if (bend != 0)
 			{
-				float bendNoise = windSpeed * 0.2 + bendNoiseFactor * gnoise(vec3(mod(x, 4096.0) / 10, mod(z, 4096.0) / 10, mod(bendCounter, 1024.0) / 4));
+				float bendNoise = windSpeed * 0.2 + bendNoiseFactor * gnoise(vec3(x * 0.1, z * 0.1, mod(bendCounter, 1024.0) * 0.25));
 				bend *= (bendConstant + bendNoise);
 				bend = min(4, bend);
 			}
@@ -153,25 +153,26 @@ vec4 applyVertexWarping(int renderFlags, vec4 worldPos) {
 			y += wwaveHighFreq;
 			z += wwaveHighFreq;
 			
-			// 3. Generate wiggle from a set of curves - now directional
-			float windDisplacementX = bend + strength * (2 * sin(x/2) + sin(x + y) + sin(0.5 + 4*x + 2*y) + sin(1 + 6*x + 3*y)/3);
-			float windDisplacementZ = strength * (2 * sin(z/4) + sin(z + 3 * y) + sin(0.5 + 4*z + 2*y) + sin(1 + 6*z + y)/3);
+			// 3. Generate wiggle from a set of curves - directional wind
+			// Visualized: https://pfortuny.net/fooplot.com/#W3sidHlwZSI6MCwiZXEiOiIyKnNpbih4LzgpK3Npbih4LzIpK3NpbigwLjUrMip4KStzaW4oMSszKngpIiwiY29sb3IiOiIjMDAwMDAwIn0seyJ0eXBlIjoxMDAwLCJ3aW5kb3ciOlsiLTI0Ljc5NTUzMjIyNjU2MjQ4NiIsIjI0Ljc5NTUzMjIyNjU2MjQ4NiIsIi0xNS4yNTg3ODkwNjI0OTk5OTEiLCIxNS4yNTg3ODkwNjI0OTk5OTEiXX1d
+			float windDisplacementX = bend + strength * (2 * sin(x * 0.5) + sin(x + y) + sin(0.5 + 4*x + 2*y) + sin(1 + 6*x + 3*y)/3);
+			float windDisplacementZ = strength * (2 * sin(z * 0.25) + sin(z + 3 * y) + sin(0.5 + 4*z + 2*y) + sin(1 + 6*z + y)/3);
 
-			// Apply directional wind
+			vec2 windDirNorm = length(windDirection) > 0.0001 ? normalize(windDirection) : vec2(1.0, 0.0);
 			vec2 totalWindDisplacement = vec2(windDisplacementX, windDisplacementZ);
 			float windMagnitude = length(totalWindDisplacement);
-			vec2 directedWind = windMagnitude * normalize(windDirection);
+			vec2 directedWind = windMagnitude * windDirNorm;
 
 			worldPos.x += directedWind.x;
 			worldPos.z += directedWind.y;
-
+			
 			// This might need to be a new mode. It makes sunflower leaves nicely wiggly
 			if (windMode == 1) {
-				vec2 wiggle = sin(x*20) * strength / 5.0 * windSpeed * windDirection;
+				vec2 wiggle = sin(x*20) * strength * 0.2 * windSpeed * windDirNorm;
 				worldPos.x += wiggle.x;
 				worldPos.z += wiggle.y;
 			}
-
+			
 			worldPos.y += -bend * vbendMul + strength * strengthFactorY * (sin(5*y)/15 + cos(10*x/strengthFactorY) / 10 + sin(3*z/strengthFactorY)/2 + cos(x/strengthFactorY*2)/2.2);
 			
 		}
@@ -191,7 +192,7 @@ vec4 applyGlobalWarping(vec4 worldPos) {
 	#if WAVINGSTUFF == 1
 	
 	if (glitchWaviness > 0.1) {
-		float str = max(0, glitchWaviness - 0.1);
+		float str = max(0.0, glitchWaviness - 0.1);
 		str *= clamp(1.5 * length(worldPos) * glitchWaviness - 1, 0.0, 250.0);
 
 		float xf = (worldPos.x + playerpos.x) / 10;
@@ -202,7 +203,7 @@ vec4 applyGlobalWarping(vec4 worldPos) {
 	}
 	
 	if (globalWarpIntensity > 0) {
-		float x = max(0, (mod(20*windWaveCounter, 30)) + (worldPos.x + playerpos.x) / 5.0 + (worldPos.y + playerpos.y) / 8.0 - 40);
+		float x = max(0.0, (mod(20*windWaveCounter, 30)) + (worldPos.x + playerpos.x) * 0.2 + (worldPos.y + playerpos.y) * 0.125 - 40);
 		worldPos.x += (sin(x / 2) + sin(0.5 + 2*x) + sin(1 + 3*x)/3) / 30.0 * globalWarpIntensity;
 		worldPos.z += (cos(x / 3) + cos(0.2 + 2.2*x) + cos(1 + 4*x)/3) / 30.0 * globalWarpIntensity;
 	}

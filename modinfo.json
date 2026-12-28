@@ -4,6 +4,8 @@
   "name": "Pelagus Winds",
   "authors": [ "Rhoun" ],
   "description": "Randomizes wind direction over time with smooth transitions.",
-  "version": "1.2.2",
-  "dependencies": { "game": "" }
+  "version": "1.2.3",
+  "dependencies": {
+    "game": "1.23.0-pre.5"
+  }
 }
